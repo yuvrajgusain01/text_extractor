@@ -96,7 +96,6 @@ function App() {
 
             <h1>Document Management</h1>
 
-            {/* File Upload Section */}
             <div className="upload-section">
 
                 <h2>Upload Document</h2>
@@ -123,7 +122,6 @@ function App() {
 
             </div>
 
-            {/* Documents Table */}
             <div className="documents-section">
 
                 <div className="table-heading">
