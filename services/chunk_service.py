@@ -17,14 +17,19 @@ def fetch_document_text(document_id:int):
         raise ValueError("Document has no text")
     return extracted_text
 
-def clean_text(text:str):
-    text = re.sub(r"[^\w\s.,!?;:'\"()/<>=+\-#%&]", "", text)
+def clean_text(text: str):
+
+    pattern = r"[^\w\s.,!?;:'\"()/<>=+\-#%&]"
+    removed_characters = re.findall(pattern, text)
+    special_char_count = len(removed_characters)
+    text = re.sub(pattern, "", text)
     text = re.sub(r"\s+", " ", text)
-    text=text.strip()
-    return text
+    text = text.strip()
+
+    return text, special_char_count, removed_characters
 
 
-def create_chunks(text:str,chunk_size:int=500,overlap:int=50):
+def create_chunks(text:str,chunk_size:int,overlap:int):
 
     sentences=re.split(r'(?<=[.!?])\s+', text)
 
@@ -67,18 +72,25 @@ def store_chunks(document_id:int,chunks:list):
             "chunk_index": index,
             "content": chunk
         })
-        response = supabase.table("document_chunks").insert(records).execute()
-
-        return response.data
+    response = supabase.table("document_chunks").insert(records).execute()
+    return response.data
 
 def process_document_chunks(document_id: int):
+
     raw_text = fetch_document_text(document_id)
-    cleaned_text = clean_text(raw_text)
-    chunks = create_chunks(cleaned_text)
+    cleaned_text, special_char_count,removed_characters = clean_text(raw_text)
+    total_words = len(cleaned_text.split())
+    chunks = create_chunks(cleaned_text,chunk_size=500,overlap=50)
     stored_chunks = store_chunks(document_id, chunks)
     return {
         "document_id": document_id,
+        "total_words": total_words,
+        "special_characters_removed": special_char_count,
+        "removed_characters": removed_characters,
         "total_chunks": len(stored_chunks),
+        "chunk_word_counts": [
+            len(chunk.split()) for chunk in chunks
+        ],
         "chunks": stored_chunks
     }
 

@@ -3,8 +3,11 @@ from fastapi import FastAPI, UploadFile, File, HTTPException
 from app01.database.supabase_client import supabase
 from app01.services.document_service import upload_document
 from fastapi.middleware.cors import CORSMiddleware
-
-
+from pydantic import BaseModel
+from app01.services.embedding import (
+    search_document as search_document_chunks,
+    generate_document_embeddings
+)
 app = FastAPI()
 
 app.add_middleware(
@@ -14,6 +17,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+class SearchRequest(BaseModel):
+    query: str
 
 @app.post("/documents/upload")
 async def upload_document_api(file: UploadFile = File(...)):
@@ -115,11 +121,76 @@ def get_document_chunks(document_id: int):
             "chunks": response.data
         }
 
-    except HTTPException:
-        raise
-
     except Exception as e:
         raise HTTPException(
             status_code=500,
             detail=f"Failed to fetch document chunks: {str(e)}"
+        )
+
+@app.post("/documents/{document_id}/embeddings/generate")
+def generate_embeddings_api(document_id: int):
+
+    try:
+        result = generate_document_embeddings(document_id)
+
+        return {
+            "message": "Embeddings generated successfully",
+            "result": result
+        }
+
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=str(e)
+        )
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Embedding generation failed: {str(e)}"
+        )
+
+@app.post("/documents/{document_id}/search")
+def search_document_api(document_id: int, request: SearchRequest):
+
+    try:
+        query = request.query.strip()
+
+        if not query:
+            raise HTTPException(
+                status_code=400,
+                detail="Search query cannot be empty"
+            )
+
+        results = search_document_chunks(
+            document_id=document_id,
+            query=query
+        )
+
+        if not results:
+            raise HTTPException(
+                status_code=404,
+                detail="No matching chunks found"
+            )
+
+        return {
+            "document_id": document_id,
+            "query": query,
+            "total_results": len(results),
+            "results": results
+        }
+
+    except HTTPException:
+        raise
+
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=str(e)
+        )
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Search failed: {str(e)}"
         )
